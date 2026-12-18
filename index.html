@@ -1148,29 +1148,30 @@
         <div style="flex:1;">
           <label>Nome</label>
           <input id="etiquetaNome" type="text" style="width:100%; padding:10px; margin-bottom:8px;" oninput="renderizarMedicamentosEtiqueta()">
-          <label>Data Nascimento</label>
-          <input id="etiquetaDataNascimento" type="date" style="width:100%; padding:10px; margin-bottom:8px;">
+          <label class="etq-nao-pasta">Data Nascimento</label>
+          <input class="etq-nao-pasta" id="etiquetaDataNascimento" type="date" style="width:100%; padding:10px; margin-bottom:8px;">
         </div>
         <div style="width:220px;">
-          <label>CPF</label>
-          <input id="etiquetaCPF" type="text" style="width:100%; padding:10px; margin-bottom:8px;" maxlength="14" oninput="aplicarMascaraCPF(this)">
+          <label class="etq-nao-pasta">CPF</label>
+          <input class="etq-nao-pasta" id="etiquetaCPF" type="text" style="width:100%; padding:10px; margin-bottom:8px;" maxlength="14" oninput="aplicarMascaraCPF(this)">
           <label>Tamanho</label>
           <select id="etiquetaTamanho" style="width:100%; padding:10px;" onchange="alternarCamposMedicamentoEtiqueta()">
             <option value="pequeno">Pequeno (meia folha)</option>
+            <option value="pasta">Pasta (nome do paciente)</option>
             <option value="grande">Grande (etiqueta)</option>
             <option value="quadrada">Quadrada 5cm x 5cm (remédio + horários)</option>
             <option value="quadrada4">Quadrada 4cm x 4cm (remédio + horários)</option>
             <option value="retangular4x3">Retangular 4cm x 3cm (remédio + horários)</option>
           </select>
-            <label>Tamanho da Fonte (Cabeçalho)</label>
-<select id="etiquetaTamanhoFonteCabecalho" style="width:100%; padding:10px; margin-bottom:8px;">
+            <label class="etq-nao-pasta">Tamanho da Fonte (Cabeçalho)</label>
+<select class="etq-nao-pasta" id="etiquetaTamanhoFonteCabecalho" style="width:100%; padding:10px; margin-bottom:8px;">
   <option value="pequena">Pequena</option>
   <option value="media" selected>Média</option>
   <option value="grande">Grande</option>
   <option value="muiGrande">Muito Grande</option>
 </select>
-            <label>Tamanho da Fonte (Etiquetas de Horário)</label>
-<select id="etiquetaTamanhoFonte" style="width:100%; padding:10px;">
+            <label class="etq-nao-pasta">Tamanho da Fonte (Etiquetas de Horário)</label>
+<select class="etq-nao-pasta" id="etiquetaTamanhoFonte" style="width:100%; padding:10px;">
   <option value="pequena">Pequena (10px)</option>
   <option value="media" selected>Média (14px)</option>
   <option value="grande">Grande (18px)</option>
@@ -1185,7 +1186,13 @@
         <div id="etiquetaMedicamentosLista" style="margin-top:6px;"></div>
       </div>
 
-      <div style="margin-top:10px;">
+      <div id="etiquetaCamposPasta" style="display:none; margin-top:10px;">
+        <label for="etiquetaPastaQtd">Quantidade de etiquetas</label>
+        <input id="etiquetaPastaQtd" type="number" min="1" max="560" step="1" value="1" style="width:100%; padding:10px;">
+        <div style="font-size:12px; color:var(--texto-s); margin-top:4px;">Cabem 56 etiquetas por folha A4.</div>
+      </div>
+
+      <div class="etq-nao-pasta" style="margin-top:10px;">
         <label>Horários (marque)</label>
         <div id="etiquetasHorariosContainer" class="hora-multi-select" style="margin-top:6px;"></div>
       </div>
@@ -1260,6 +1267,8 @@ function abrirModalEtiquetas() {
     campos.forEach(id => { const el = document.getElementById(id); if (el) el.value = ""; });
     const tamanho = document.getElementById('etiquetaTamanho');
     if (tamanho) tamanho.value = "pequeno";
+    const qtdPasta = document.getElementById('etiquetaPastaQtd');
+    if (qtdPasta) qtdPasta.value = 1;
     const listaMedEtq = document.getElementById('etiquetaMedicamentosLista');
     if (listaMedEtq) listaMedEtq.innerHTML = "";
     alternarCamposMedicamentoEtiqueta();
@@ -1291,6 +1300,9 @@ function alternarCamposMedicamentoEtiqueta() {
     if (!tamanho || !box) return;
     const ehMedicamento = ['quadrada', 'quadrada4', 'retangular4x3'].includes(tamanho.value);
     box.style.display = ehMedicamento ? 'block' : 'none';
+    const ehPasta = tamanho.value === 'pasta';
+    document.querySelectorAll('#abaEtiquetas .etq-nao-pasta').forEach(el => { el.style.display = ehPasta ? 'none' : ''; });
+    document.getElementById('etiquetaCamposPasta').style.display = ehPasta ? 'block' : 'none';
     if (ehMedicamento) renderizarMedicamentosEtiqueta();
 }
 
@@ -1480,6 +1492,50 @@ function aoSelecionarAcolhidoContraMed() {
 }
 
 // ==========================================
+// ETIQUETAS DE PASTA: 4,9cm x 1,85cm, 4 colunas x 14 linhas por folha A4
+// ==========================================
+function gerarEtiquetasPasta(nome) {
+    const qtd = Number(document.getElementById('etiquetaPastaQtd').value);
+    if (!Number.isInteger(qtd) || qtd < 1 || qtd > 560) { toast("Quantidade inválida", "Informe um número de 1 a 560.", "warning"); return; }
+
+    const nomeSeguro = nome.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+    const fonte = nome.length > 48 ? 8 : nome.length > 34 ? 9.5 : 11;
+    const etiqueta = `<div class="etq"><div><img src="${LOGO_ABRIGO_BOM_JESUS_B64}" alt=""><span style="font-size:${fonte}pt">${nomeSeguro}</span></div></div>`;
+
+    let folhas = '';
+    for (let i = 0; i < qtd; i += 56) folhas += `<section>${etiqueta.repeat(Math.min(56, qtd - i))}</section>`;
+
+    const html = `<!DOCTYPE html><html lang="pt-BR"><head><meta charset="UTF-8"><title>Etiquetas de pasta</title>
+<link href="https://fonts.googleapis.com/css2?family=Open+Sans:wght@700&display=swap" rel="stylesheet">
+<style>
+@page { size: A4; margin: 0; }
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body { font-family: 'Open Sans', Arial, sans-serif; font-weight: 700; color: #000; background: #fff; }
+section { width: 21cm; height: 29.6cm; margin: 0 auto; padding: .7cm .475cm; display: grid; grid-template-columns: repeat(4, 4.9cm); grid-auto-rows: 1.85cm; gap: .17cm .15cm; align-content: start; break-after: page; overflow: hidden; }
+section:last-of-type { break-after: auto; }
+.etq { border: .5pt solid #000; padding: .06cm; }
+.etq div { height: 100%; border: 1.8pt solid #000; display: flex; align-items: center; gap: .1cm; padding: 0 .1cm; overflow: hidden; }
+img { width: 1.3cm; max-height: 1.2cm; object-fit: contain; align-self: flex-start; margin-top: .1cm; }
+span { flex: 1; text-align: center; line-height: 1.25; overflow-wrap: anywhere; }
+button { display: block; margin: 16px auto; padding: 12px 28px; background: #1e3a5f; color: #fff; border: 0; border-radius: 8px; font-size: 15px; cursor: pointer; }
+@media print { button { display: none; } }
+</style></head><body>
+<button onclick="window.print()">Imprimir</button>
+${folhas}
+</body></html>`;
+
+    const url = URL.createObjectURL(new Blob([html], { type: 'text/html;charset=utf-8' }));
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `Etiquetas_Pasta_${nome.replace(/\s+/g, '_')}.html`;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 10000);
+    toast("Etiquetas geradas", `${qtd} etiqueta(s). Abra o ficheiro e use 'Imprimir'.`, "success");
+}
+
+// ==========================================
 // GERA O PDF (HTML para impressão) DA ETIQUETA DE IDENTIFICAÇÃO
 // Layout reproduz o modelo oficial do Abrigo Bom Jesus
 // ==========================================
@@ -1594,6 +1650,8 @@ function gerarPdfEtiqueta() {
     const horariosMarcados = Array.from(document.querySelectorAll('input[name="etiquetaHorario"]:checked')).map(c => c.value);
 
     if (!nome) { toast("Campo obrigatório", "Preencha o nome do acolhido.", "warning"); return; }
+
+    if (tamanho === 'pasta') { gerarEtiquetasPasta(nome); return; }
 
     // ===== Etiqueta QUADRADA 5cm x 5cm: nome do paciente + nome do remédio + horários =====
     if (tamanho === 'quadrada' || tamanho === 'quadrada4' || tamanho === 'retangular4x3') {
